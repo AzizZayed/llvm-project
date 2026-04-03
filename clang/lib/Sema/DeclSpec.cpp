@@ -338,6 +338,7 @@ bool Declarator::isDeclarationOfFunction() const {
     case TST_int128:
     case TST_bitint:
     case TST_struct:
+    case TST_sumtype:
     case TST_interface:
     case TST_union:
     case TST_unknown_anytype:
@@ -559,6 +560,7 @@ const char *DeclSpec::getSpecifierName(DeclSpec::TST T,
   case DeclSpec::TST_union:       return "union";
   case DeclSpec::TST_struct:      return "struct";
   case DeclSpec::TST_interface:   return "__interface";
+  case DeclSpec::TST_sumtype:     return "sumtype";
   case DeclSpec::TST_typename:    return "type-name";
   case DeclSpec::TST_typename_pack_indexing:
     return "type-name-pack-indexing";

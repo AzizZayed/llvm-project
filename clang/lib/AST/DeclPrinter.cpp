@@ -66,6 +66,8 @@ namespace {
     void VisitTypeAliasDecl(TypeAliasDecl *D);
     void VisitEnumDecl(EnumDecl *D);
     void VisitRecordDecl(RecordDecl *D);
+    void VisitSumTypeDecl(SumTypeDecl *D);
+    void VisitSumTypeVariantDecl(SumTypeVariantDecl *D);
     void VisitEnumConstantDecl(EnumConstantDecl *D);
     void VisitEmptyDecl(EmptyDecl *D);
     void VisitFunctionDecl(FunctionDecl *D);
@@ -636,6 +638,26 @@ void DeclPrinter::VisitRecordDecl(RecordDecl *D) {
     Out << ' ' << *D;
 
   if (D->isCompleteDefinition()) {
+    Out << " {\n";
+    VisitDeclContext(D);
+    Indent() << "}";
+  }
+}
+
+void DeclPrinter::VisitSumTypeDecl(SumTypeDecl *D) {
+  Out << "sumtype";
+  if (D->getIdentifier())
+    Out << ' ' << *D;
+  if (D->isCompleteDefinition()) {
+    Out << " {\n";
+    VisitDeclContext(D);
+    Indent() << "}";
+  }
+}
+
+void DeclPrinter::VisitSumTypeVariantDecl(SumTypeVariantDecl *D) {
+  Out << *D;
+  if (D->hasFields()) {
     Out << " {\n";
     VisitDeclContext(D);
     Indent() << "}";

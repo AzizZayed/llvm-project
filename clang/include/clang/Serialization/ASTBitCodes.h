@@ -1543,7 +1543,13 @@ enum DeclCode {
   // An OpenACCRoutineDecl record.
   DECL_OPENACC_ROUTINE,
 
-  DECL_LAST = DECL_OPENACC_ROUTINE
+  /// A SumTypeDecl record.
+  DECL_SUM_TYPE,
+
+  /// A SumTypeVariantDecl record.
+  DECL_SUM_TYPE_VARIANT,
+
+  DECL_LAST = DECL_SUM_TYPE_VARIANT
 };
 
 /// Record codes for each kind of statement or expression.

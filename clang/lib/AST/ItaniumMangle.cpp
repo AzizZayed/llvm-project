@@ -4485,6 +4485,9 @@ void CXXNameMangler::mangleType(const DependentNameType *T) {
   case ElaboratedTypeKeyword::Enum:
     Out << "Te";
     break;
+  case ElaboratedTypeKeyword::SumType:
+    Out << "Ts";
+    break;
   }
   // Typename types are always nested
   Out << 'N';

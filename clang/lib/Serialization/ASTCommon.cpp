@@ -316,9 +316,13 @@ serialization::getDefinitiveDeclContext(const DeclContext *DC) {
   // C/C++ tag types can only be defined in one place.
   case Decl::Enum:
   case Decl::Record:
+  case Decl::SumType:
     if (const TagDecl *Def = cast<TagDecl>(DC)->getDefinition())
       return Def;
     return nullptr;
+
+  case Decl::SumTypeVariant:
+    return DC;
 
   // FIXME: These can be defined in one place... except special member
   // functions and out-of-line definitions.
@@ -397,6 +401,7 @@ bool serialization::isRedeclarableDeclKind(unsigned Kind) {
   case Decl::ObjCProtocol:
   case Decl::ObjCInterface:
   case Decl::Empty:
+  case Decl::SumType:
     return true;
 
   // Never redeclarable.
@@ -459,6 +464,7 @@ bool serialization::isRedeclarableDeclKind(unsigned Kind) {
   case Decl::HLSLRootSignature:
   case Decl::OpenACCDeclare:
   case Decl::OpenACCRoutine:
+  case Decl::SumTypeVariant:
     return false;
 
   // These indirectly derive from Redeclarable<T> but are not actually

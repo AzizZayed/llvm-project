@@ -539,6 +539,9 @@ void USRGenerator::VisitTagDecl(const TagDecl *D) {
         break;
       case TagTypeKind::Enum:
         llvm_unreachable("enum template");
+      case TagTypeKind::SumType:
+        Out << "@ST";
+        break;
       }
       VisitTemplateParameterList(ClassTmpl->getTemplateParameters());
     } else if (const ClassTemplatePartialSpecializationDecl *PartialSpec =
@@ -557,6 +560,9 @@ void USRGenerator::VisitTagDecl(const TagDecl *D) {
         break;
       case TagTypeKind::Enum:
         llvm_unreachable("enum partial specialization");
+      case TagTypeKind::SumType:
+        Out << "@SP";
+        break;
       }
       VisitTemplateParameterList(PartialSpec->getTemplateParameters());
     }
@@ -574,6 +580,9 @@ void USRGenerator::VisitTagDecl(const TagDecl *D) {
       break;
     case TagTypeKind::Enum:
       Out << "@E";
+      break;
+    case TagTypeKind::SumType:
+      Out << "@S";
       break;
     }
   }

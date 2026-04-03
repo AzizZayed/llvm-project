@@ -33,7 +33,9 @@ def Named : DeclNode<Decl, "named declarations", 1>;
           def ClassTemplateSpecialization : DeclNode<CXXRecord>;
             def ClassTemplatePartialSpecialization
               : DeclNode<ClassTemplateSpecialization>;
+      def SumType : DeclNode<Tag, "sum types">;
     def TemplateTypeParm : DeclNode<Type>;
+  def SumTypeVariant : DeclNode<Named, "sum type variants">, DeclContext;
   def Value : DeclNode<Named, "value declarations", 1>;
     def EnumConstant : DeclNode<Value, "enumerators">;
     def UnresolvedUsingValue : DeclNode<Value>;

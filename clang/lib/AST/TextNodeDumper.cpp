@@ -2325,6 +2325,16 @@ void TextNodeDumper::VisitRecordDecl(const RecordDecl *D) {
     OS << " definition";
 }
 
+void TextNodeDumper::VisitSumTypeDecl(const SumTypeDecl *D) {
+  dumpName(D);
+  if (D->isCompleteDefinition())
+    OS << " definition";
+}
+
+void TextNodeDumper::VisitSumTypeVariantDecl(const SumTypeVariantDecl *D) {
+  dumpName(D);
+}
+
 void TextNodeDumper::VisitEnumConstantDecl(const EnumConstantDecl *D) {
   dumpName(D);
   dumpType(D->getType());

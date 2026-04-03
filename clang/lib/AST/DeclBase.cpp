@@ -952,7 +952,11 @@ unsigned Decl::getIdentifierNamespaceForKind(Kind DeclKind) {
     case Record:
     case CXXRecord:
     case Enum:
+    case SumType:
       return IDNS_Tag | IDNS_Type;
+
+    case SumTypeVariant:
+      return IDNS_Ordinary;
 
     case Namespace:
     case NamespaceAlias:
@@ -1538,7 +1542,11 @@ DeclContext *DeclContext::getPrimaryContext() {
     return cast<CXXRecordDecl>(this)->getDefinitionOrSelf();
   case Decl::Record:
   case Decl::Enum:
+  case Decl::SumType:
     return cast<TagDecl>(this)->getDefinitionOrSelf();
+
+  case Decl::SumTypeVariant:
+    return const_cast<DeclContext *>(static_cast<const DeclContext *>(this));
 
   default:
     assert(getDeclKind() >= Decl::firstFunction &&

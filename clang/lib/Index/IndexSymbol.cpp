@@ -140,6 +140,8 @@ SymbolInfo index::getSymbolInfo(const Decl *D) {
       break;
     case TagTypeKind::Enum:
       Info.Kind = SymbolKind::Enum; break;
+    case TagTypeKind::SumType:
+      Info.Kind = SymbolKind::Struct; break;
     }
 
     if (const CXXRecordDecl *CXXRec = dyn_cast<CXXRecordDecl>(D)) {

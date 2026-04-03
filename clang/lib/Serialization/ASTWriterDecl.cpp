@@ -87,6 +87,8 @@ namespace clang {
     void VisitUnresolvedUsingIfExistsDecl(UnresolvedUsingIfExistsDecl *D);
     void VisitTagDecl(TagDecl *D);
     void VisitEnumDecl(EnumDecl *D);
+    void VisitSumTypeDecl(SumTypeDecl *D);
+    void VisitSumTypeVariantDecl(SumTypeVariantDecl *D);
     void VisitRecordDecl(RecordDecl *D);
     void VisitCXXRecordDecl(CXXRecordDecl *D);
     void VisitClassTemplateSpecializationDecl(
@@ -694,6 +696,16 @@ void ASTDeclWriter::VisitEnumDecl(EnumDecl *D) {
     AbbrevToUse = Writer.getDeclEnumAbbrev();
 
   Code = serialization::DECL_ENUM;
+}
+
+void ASTDeclWriter::VisitSumTypeDecl(SumTypeDecl *D) {
+  VisitTagDecl(D);
+  Code = serialization::DECL_SUM_TYPE;
+}
+
+void ASTDeclWriter::VisitSumTypeVariantDecl(SumTypeVariantDecl *D) {
+  VisitNamedDecl(D);
+  Code = serialization::DECL_SUM_TYPE_VARIANT;
 }
 
 void ASTDeclWriter::VisitRecordDecl(RecordDecl *D) {

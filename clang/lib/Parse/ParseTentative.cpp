@@ -186,6 +186,7 @@ Parser::TPResult Parser::TryConsumeDeclarationSpecifier() {
 
   case tok::kw_class:
   case tok::kw_struct:
+  case tok::kw_sumtype:
   case tok::kw_union:
   case tok::kw___interface:
   case tok::kw_enum:
@@ -1212,6 +1213,7 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
     // elaborated-type-specifier
   case tok::kw_class:
   case tok::kw_struct:
+  case tok::kw_sumtype:
   case tok::kw_union:
   case tok::kw___interface:
     // enum-specifier
@@ -1594,6 +1596,7 @@ bool Parser::isCXXDeclarationSpecifierAType() {
     // elaborated-type-specifier
   case tok::kw_class:
   case tok::kw_struct:
+  case tok::kw_sumtype:
   case tok::kw_union:
   case tok::kw___interface:
   case tok::kw_enum:

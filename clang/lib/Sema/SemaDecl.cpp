@@ -704,6 +704,8 @@ DeclSpec::TST Sema::isTagName(IdentifierInfo &II, Scope *S) {
         return DeclSpec::TST_class;
       case TagTypeKind::Enum:
         return DeclSpec::TST_enum;
+      case TagTypeKind::SumType:
+        return DeclSpec::TST_sumtype;
       }
     }
 
@@ -887,6 +889,10 @@ static bool isTagTypeWithMissingTag(Sema &SemaRef, LookupResult &Result,
 
     case TagTypeKind::Union:
       FixItTagName = "union ";
+      break;
+
+    case TagTypeKind::SumType:
+      FixItTagName = "sumtype ";
       break;
     }
 
@@ -17741,6 +17747,7 @@ NonTagKind Sema::getNonTagTypeDeclKind(const Decl *PrevDecl, TagTypeKind TTK) {
   case TagTypeKind::Struct:
   case TagTypeKind::Interface:
   case TagTypeKind::Class:
+  case TagTypeKind::SumType:
     return getLangOpts().CPlusPlus ? NonTagKind::NonClass
                                    : NonTagKind::NonStruct;
   case TagTypeKind::Union:
@@ -19152,6 +19159,56 @@ void Sema::ActOnTagDefinitionError(Scope *S, Decl *TagD) {
   // the FieldCollector.
 
   PopDeclContext();
+}
+
+//===----------------------------------------------------------------------===//
+// SumType Actions
+//===----------------------------------------------------------------------===//
+
+SumTypeDecl *Sema::ActOnSumTypeStart(Scope *S, SourceLocation KWLoc,
+                                     IdentifierInfo *Name,
+                                     SourceLocation NameLoc) {
+  DeclContext *SearchDC = CurContext;
+  SumTypeDecl *New =
+      SumTypeDecl::Create(Context, SearchDC, KWLoc, NameLoc, Name);
+
+  // Add the sumtype to the current scope and context.
+  PushOnScopeChains(New, S, true);
+
+  return New;
+}
+
+SumTypeVariantDecl *Sema::ActOnSumTypeVariant(Scope *S,
+                                              SumTypeDecl *SumType,
+                                              IdentifierInfo *Name,
+                                              SourceLocation NameLoc) {
+  SumTypeVariantDecl *Variant =
+      SumTypeVariantDecl::Create(Context, SumType, NameLoc, Name);
+  SumType->addDecl(Variant);
+  return Variant;
+}
+
+FieldDecl *Sema::ActOnSumTypeVariantField(SumTypeVariantDecl *Variant,
+                                          SourceLocation DeclStart,
+                                          Declarator &D) {
+  const IdentifierInfo *II = D.getIdentifier();
+  TypeSourceInfo *TInfo = GetTypeForDeclarator(D);
+  QualType T = TInfo->getType();
+
+  FieldDecl *NewField = FieldDecl::Create(
+      Context, Variant, DeclStart, D.getIdentifierLoc(), II, T, TInfo,
+      /*BitWidth=*/nullptr, /*Mutable=*/false, ICIS_NoInit);
+  NewField->setAccess(AS_public);
+  Variant->addDecl(NewField);
+  return NewField;
+}
+
+void Sema::ActOnSumTypeFinish(Scope *S, SumTypeDecl *SumType,
+                              SourceRange BraceRange) {
+  ActOnTagFinishDefinition(S, SumType, BraceRange);
+
+  if (!SumType->isInvalidDecl())
+    Consumer.HandleTagDeclDefinition(SumType);
 }
 
 // Note that FieldName may be null for anonymous bitfields.

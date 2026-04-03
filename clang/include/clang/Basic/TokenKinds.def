@@ -828,6 +828,10 @@ KEYWORD(__builtin_sycl_unique_stable_name, KEYSYCL)
 // Clang-specific keywords enabled only in testing.
 TESTING_KEYWORD(__unknown_anytype , KEYALL)
 
+// AbstractC++ keywords.
+PUNCTUATOR(matcharrow, "=>")
+KEYWORD(sumtype, KEYABSTRACTCPP)
+KEYWORD(match, KEYABSTRACTCPP)
 
 //===----------------------------------------------------------------------===//
 // Objective-C @-preceded keywords.

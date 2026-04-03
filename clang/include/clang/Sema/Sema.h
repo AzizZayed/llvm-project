@@ -4448,6 +4448,24 @@ public:
   /// error parsing the definition of a tag.
   void ActOnTagDefinitionError(Scope *S, Decl *TagDecl);
 
+  /// ActOnSumTypeStart - Create a SumTypeDecl and start its definition.
+  SumTypeDecl *ActOnSumTypeStart(Scope *S, SourceLocation KWLoc,
+                                 IdentifierInfo *Name, SourceLocation NameLoc);
+
+  /// ActOnSumTypeVariant - Create a SumTypeVariantDecl within a sumtype.
+  SumTypeVariantDecl *ActOnSumTypeVariant(Scope *S, SumTypeDecl *SumType,
+                                          IdentifierInfo *Name,
+                                          SourceLocation NameLoc);
+
+  /// ActOnSumTypeVariantField - Create a FieldDecl for a sumtype variant.
+  FieldDecl *ActOnSumTypeVariantField(SumTypeVariantDecl *Variant,
+                                      SourceLocation DeclStart,
+                                      Declarator &D);
+
+  /// ActOnSumTypeFinish - Finalize the sumtype definition.
+  void ActOnSumTypeFinish(Scope *S, SumTypeDecl *SumType,
+                          SourceRange BraceRange);
+
   EnumConstantDecl *CheckEnumConstant(EnumDecl *Enum,
                                       EnumConstantDecl *LastEnumConst,
                                       SourceLocation IdLoc, IdentifierInfo *Id,

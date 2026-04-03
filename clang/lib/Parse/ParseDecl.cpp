@@ -4474,6 +4474,12 @@ void Parser::ParseDeclarationSpecifiers(
       continue;
     }
 
+    // sumtype-specifier:
+    case tok::kw_sumtype:
+      ConsumeToken();
+      ParseSumTypeSpecifier(Loc, DS, TemplateInfo, AS, DSContext);
+      continue;
+
     // enum-specifier:
     case tok::kw_enum:
       ConsumeToken();
@@ -4998,6 +5004,111 @@ void Parser::ParseStructUnionBody(SourceLocation RecordLoc,
                       T.getOpenLocation(), T.getCloseLocation(), attrs);
   StructScope.Exit();
   Actions.ActOnTagFinishDefinition(getCurScope(), TagDecl, T.getRange());
+}
+
+void Parser::ParseSumTypeSpecifier(SourceLocation StartLoc, DeclSpec &DS,
+                                   const ParsedTemplateInfo &TemplateInfo,
+                                   AccessSpecifier AS, DeclSpecContext DSC) {
+  if (Tok.is(tok::code_completion)) {
+    cutOffParsing();
+    return;
+  }
+
+  // Parse the sumtype name.
+  IdentifierInfo *Name = nullptr;
+  SourceLocation NameLoc;
+  if (Tok.is(tok::identifier)) {
+    Name = Tok.getIdentifierInfo();
+    NameLoc = Tok.getLocation();
+    ConsumeToken();
+  } else {
+    Diag(Tok, diag::err_expected) << tok::identifier;
+    return;
+  }
+
+  if (Tok.isNot(tok::l_brace)) {
+    Diag(Tok, diag::err_expected) << tok::l_brace;
+    return;
+  }
+
+  // Create the SumTypeDecl and start its definition.
+  SumTypeDecl *STD =
+      Actions.ActOnSumTypeStart(getCurScope(), StartLoc, Name, NameLoc);
+
+  // Enter the scope of the sumtype body and start the definition.
+  ParseScope SumTypeScope(this, Scope::DeclScope);
+  Actions.ActOnTagStartDefinition(getCurScope(), STD);
+
+  BalancedDelimiterTracker T(*this, tok::l_brace);
+  T.consumeOpen();
+
+  // Parse variants.
+  while (Tok.isNot(tok::r_brace) && Tok.isNot(tok::eof)) {
+    if (Tok.isNot(tok::identifier)) {
+      Diag(Tok, diag::err_expected) << tok::identifier;
+      SkipUntil(tok::r_brace, StopBeforeMatch);
+      break;
+    }
+
+    IdentifierInfo *VariantName = Tok.getIdentifierInfo();
+    SourceLocation VariantNameLoc = Tok.getLocation();
+    ConsumeToken();
+
+    // Create the variant.
+    SumTypeVariantDecl *Variant = Actions.ActOnSumTypeVariant(
+        getCurScope(), STD, VariantName, VariantNameLoc);
+
+    // If the variant has fields, parse them.
+    if (Tok.is(tok::l_brace)) {
+      BalancedDelimiterTracker VariantT(*this, tok::l_brace);
+      VariantT.consumeOpen();
+
+      ParseScope VariantScope(this, Scope::DeclScope);
+      Actions.PushDeclContext(getCurScope(), Variant);
+
+      while (Tok.isNot(tok::r_brace) && Tok.isNot(tok::eof)) {
+        if (Tok.is(tok::semi)) {
+          ConsumeToken();
+          continue;
+        }
+        ParsingDeclSpec FieldDS(*this);
+        auto FieldCallback = [&](ParsingFieldDeclarator &FD) -> Decl * {
+          return Actions.ActOnSumTypeVariantField(
+              Variant, FD.D.getDeclSpec().getSourceRange().getBegin(), FD.D);
+        };
+        ParseStructDeclaration(FieldDS, FieldCallback);
+        // Consume the semicolon after the field declaration.
+        ExpectAndConsume(tok::semi);
+      }
+
+      Actions.PopDeclContext();
+      VariantScope.Exit();
+      VariantT.consumeClose();
+    }
+
+    // Consume comma separator.
+    if (Tok.is(tok::comma)) {
+      ConsumeToken();
+    } else if (Tok.isNot(tok::r_brace)) {
+      Diag(Tok, diag::err_expected) << tok::comma;
+      SkipUntil(tok::r_brace, StopBeforeMatch);
+      break;
+    }
+  }
+
+  T.consumeClose();
+
+  // Finish the sumtype definition.
+  Actions.ActOnSumTypeFinish(getCurScope(), STD,
+                             SourceRange(T.getOpenLocation(),
+                                         T.getCloseLocation()));
+
+  SumTypeScope.Exit();
+
+  const char *PrevSpec = nullptr;
+  unsigned DiagID;
+  DS.SetTypeSpecType(DeclSpec::TST_sumtype, StartLoc, NameLoc, PrevSpec, DiagID,
+                     STD, true, Actions.getASTContext().getPrintingPolicy());
 }
 
 void Parser::ParseEnumSpecifier(SourceLocation StartLoc, DeclSpec &DS,
@@ -5570,6 +5681,7 @@ bool Parser::isKnownToBeTypeSpecifier(const Token &Tok) const {
     // struct-or-union-specifier (C99) or class-specifier (C++)
   case tok::kw_class:
   case tok::kw_struct:
+  case tok::kw_sumtype:
   case tok::kw___interface:
   case tok::kw_union:
     // enum-specifier
@@ -5654,6 +5766,7 @@ bool Parser::isTypeSpecifierQualifier() {
     // struct-or-union-specifier (C99) or class-specifier (C++)
   case tok::kw_class:
   case tok::kw_struct:
+  case tok::kw_sumtype:
   case tok::kw___interface:
   case tok::kw_union:
     // enum-specifier
@@ -5869,6 +5982,7 @@ bool Parser::isDeclarationSpecifier(
     // struct-or-union-specifier (C99) or class-specifier (C++)
   case tok::kw_class:
   case tok::kw_struct:
+  case tok::kw_sumtype:
   case tok::kw_union:
   case tok::kw___interface:
     // enum-specifier

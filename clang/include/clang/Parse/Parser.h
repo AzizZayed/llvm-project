@@ -1957,6 +1957,15 @@ private:
                           const ParsedTemplateInfo &TemplateInfo,
                           AccessSpecifier AS, DeclSpecContext DSC);
 
+  /// ParseSumTypeSpecifier
+  /// \verbatim
+  ///       sumtype-specifier:
+  ///         'sumtype' identifier[opt] '{' sumtype-variant-list '}'
+  /// \endverbatim
+  void ParseSumTypeSpecifier(SourceLocation TagLoc, DeclSpec &DS,
+                             const ParsedTemplateInfo &TemplateInfo,
+                             AccessSpecifier AS, DeclSpecContext DSC);
+
   /// ParseEnumBody - Parse a {} enclosed enumerator-list.
   /// \verbatim
   ///       enumerator-list:

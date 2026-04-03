@@ -1013,6 +1013,15 @@ void JSONNodeDumper::VisitEnumDecl(const EnumDecl *ED) {
     JOS.attribute("TemplateInstantiationPattern",
                   createPointerRepresentation(Instance));
 }
+void JSONNodeDumper::VisitSumTypeDecl(const SumTypeDecl *D) {
+  VisitNamedDecl(D);
+  attributeOnlyIfTrue("completeDefinition", D->isCompleteDefinition());
+}
+
+void JSONNodeDumper::VisitSumTypeVariantDecl(const SumTypeVariantDecl *D) {
+  VisitNamedDecl(D);
+}
+
 void JSONNodeDumper::VisitEnumConstantDecl(const EnumConstantDecl *ECD) {
   VisitNamedDecl(ECD);
   JOS.attribute("type", createQualType(ECD->getType()));

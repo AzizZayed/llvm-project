@@ -3242,6 +3242,9 @@ void MicrosoftCXXNameMangler::mangleTagTypeKind(TagTypeKind TTK) {
   case TagTypeKind::Enum:
     Out << "W4";
     break;
+  case TagTypeKind::SumType:
+    Out << 'U';
+    break;
   }
 }
 void MicrosoftCXXNameMangler::mangleType(const EnumType *T, Qualifiers,

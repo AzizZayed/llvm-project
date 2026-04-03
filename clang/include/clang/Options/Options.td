@@ -2451,6 +2451,11 @@ defm fixed_point : BoolFOption<"fixed-point",
   PosFlag<SetTrue, [], [ClangOption, CC1Option], "Enable">,
   NegFlag<SetFalse, [], [ClangOption], "Disable">,
   BothFlags<[], [ClangOption], " fixed point types">>;
+defm abstract_cpp : BoolFOption<"abstract-cpp",
+  LangOpts<"AbstractCpp">, DefaultFalse,
+  PosFlag<SetTrue, [], [ClangOption, CC1Option], "Enable">,
+  NegFlag<SetFalse, [], [ClangOption], "Disable">,
+  BothFlags<[], [ClangOption], " AbstractC++ extensions">>;
 defm experimental_overflow_behavior_types
     : BoolFOption<"experimental-overflow-behavior-types",
                   LangOpts<"OverflowBehaviorTypes">, DefaultFalse,

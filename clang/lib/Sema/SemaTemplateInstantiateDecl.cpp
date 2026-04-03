@@ -4493,6 +4493,14 @@ Decl *TemplateDeclInstantiator::VisitRecordDecl(RecordDecl *D) {
   llvm_unreachable("There are only CXXRecordDecls in C++");
 }
 
+Decl *TemplateDeclInstantiator::VisitSumTypeDecl(SumTypeDecl *D) {
+  llvm_unreachable("SumType template instantiation not yet supported");
+}
+
+Decl *TemplateDeclInstantiator::VisitSumTypeVariantDecl(SumTypeVariantDecl *D) {
+  llvm_unreachable("SumTypeVariant template instantiation not yet supported");
+}
+
 Decl *
 TemplateDeclInstantiator::VisitClassTemplateSpecializationDecl(
     ClassTemplateSpecializationDecl *D) {

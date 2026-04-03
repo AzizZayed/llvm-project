@@ -5086,6 +5086,41 @@ EnumDecl *EnumDecl::CreateDeserialized(ASTContext &C, GlobalDeclID ID) {
                               nullptr, nullptr, false, false, false);
 }
 
+//===----------------------------------------------------------------------===//
+// SumTypeDecl Implementation
+//===----------------------------------------------------------------------===//
+
+void SumTypeDecl::anchor() {}
+
+SumTypeDecl *SumTypeDecl::Create(ASTContext &C, DeclContext *DC,
+                                 SourceLocation StartLoc, SourceLocation IdLoc,
+                                 IdentifierInfo *Id, SumTypeDecl *PrevDecl) {
+  return new (C, DC) SumTypeDecl(C, DC, StartLoc, IdLoc, Id, PrevDecl);
+}
+
+SumTypeDecl *SumTypeDecl::CreateDeserialized(ASTContext &C, GlobalDeclID ID) {
+  return new (C, ID)
+      SumTypeDecl(C, nullptr, SourceLocation(), SourceLocation(), nullptr,
+                  nullptr);
+}
+
+//===----------------------------------------------------------------------===//
+// SumTypeVariantDecl Implementation
+//===----------------------------------------------------------------------===//
+
+void SumTypeVariantDecl::anchor() {}
+
+SumTypeVariantDecl *SumTypeVariantDecl::Create(ASTContext &C, DeclContext *DC,
+                                               SourceLocation IdLoc,
+                                               IdentifierInfo *Id) {
+  return new (C, DC) SumTypeVariantDecl(DC, IdLoc, Id);
+}
+
+SumTypeVariantDecl *SumTypeVariantDecl::CreateDeserialized(ASTContext &C,
+                                                           GlobalDeclID ID) {
+  return new (C, ID) SumTypeVariantDecl(nullptr, SourceLocation(), nullptr);
+}
+
 SourceRange EnumDecl::getIntegerTypeRange() const {
   if (const TypeSourceInfo *TI = getIntegerTypeSourceInfo())
     return TI->getTypeLoc().getSourceRange();

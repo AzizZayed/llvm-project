@@ -125,6 +125,8 @@ enum CXCursorKind clang_getTemplateCursorKind(CXCursor C) {
         return CXCursor_UnionDecl;
       case TagTypeKind::Enum:
         return CXCursor_NoDeclFound;
+      case TagTypeKind::SumType:
+        return CXCursor_StructDecl;
       }
     }
     break;

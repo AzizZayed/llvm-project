@@ -2144,6 +2144,10 @@ DEF_TRAVERSE_DECL(EnumDecl, {
   // decls_begin()/decls_end().
 })
 
+// SumTypeDecl and SumTypeVariantDecl - children traversed via DeclContext.
+DEF_TRAVERSE_DECL(SumTypeDecl, {})
+DEF_TRAVERSE_DECL(SumTypeVariantDecl, {})
+
 // Helper methods for RecordDecl and its children.
 template <typename Derived>
 bool RecursiveASTVisitor<Derived>::TraverseRecordHelper(RecordDecl *D) {

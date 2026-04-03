@@ -1211,6 +1211,7 @@ static QualType ConvertDeclSpecToType(TypeProcessingState &state) {
   case DeclSpec::TST_enum:
   case DeclSpec::TST_union:
   case DeclSpec::TST_struct:
+  case DeclSpec::TST_sumtype:
   case DeclSpec::TST_interface: {
     TagDecl *D = dyn_cast_or_null<TagDecl>(DS.getRepAsDecl());
     if (!D) {
@@ -3320,6 +3321,9 @@ static QualType GetDeclSpecTypeForDeclarator(TypeProcessingState &state,
           break;
         case TagTypeKind::Interface:
           Error = 6; /* Interface member */
+          break;
+        case TagTypeKind::SumType:
+          Error = Cxx ? 1 : 2; /* Sumtype member (treat like struct) */
           break;
         }
       }
@@ -9839,6 +9843,8 @@ static unsigned getLiteralDiagFromTagKind(TagTypeKind Tag) {
     return 1;
   case TagTypeKind::Class:
     return 2;
+  case TagTypeKind::SumType:
+    return 0;
   default: llvm_unreachable("Invalid tag kind for literal type diagnostic!");
   }
 }

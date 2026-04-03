@@ -258,6 +258,8 @@ public:
   void VisitFieldDecl(const FieldDecl *FD);
   void VisitFunctionDecl(const FunctionDecl *FD);
   void VisitEnumDecl(const EnumDecl *ED);
+  void VisitSumTypeDecl(const SumTypeDecl *D);
+  void VisitSumTypeVariantDecl(const SumTypeVariantDecl *D);
   void VisitEnumConstantDecl(const EnumConstantDecl *ECD);
   void VisitRecordDecl(const RecordDecl *RD);
   void VisitCXXRecordDecl(const CXXRecordDecl *RD);

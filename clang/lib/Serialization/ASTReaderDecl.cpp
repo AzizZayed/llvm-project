@@ -331,6 +331,8 @@ public:
   void VisitUnresolvedUsingIfExistsDecl(UnresolvedUsingIfExistsDecl *D);
   RedeclarableResult VisitTagDecl(TagDecl *TD);
   void VisitEnumDecl(EnumDecl *ED);
+  void VisitSumTypeDecl(SumTypeDecl *D);
+  void VisitSumTypeVariantDecl(SumTypeVariantDecl *D);
   RedeclarableResult VisitRecordDeclImpl(RecordDecl *RD);
   void VisitRecordDecl(RecordDecl *RD);
   RedeclarableResult VisitCXXRecordDeclImpl(CXXRecordDecl *D);
@@ -769,6 +771,14 @@ RedeclarableResult ASTDeclReader::VisitTagDecl(TagDecl *TD) {
   if (!isa<CXXRecordDecl>(TD))
     mergeRedeclarable(TD, Redecl);
   return Redecl;
+}
+
+void ASTDeclReader::VisitSumTypeDecl(SumTypeDecl *D) {
+  VisitTagDecl(D);
+}
+
+void ASTDeclReader::VisitSumTypeVariantDecl(SumTypeVariantDecl *D) {
+  VisitNamedDecl(D);
 }
 
 void ASTDeclReader::VisitEnumDecl(EnumDecl *ED) {
@@ -3969,6 +3979,12 @@ Decl *ASTReader::ReadDeclRecord(GlobalDeclID ID) {
     break;
   case DECL_ENUM:
     D = EnumDecl::CreateDeserialized(Context, ID);
+    break;
+  case DECL_SUM_TYPE:
+    D = SumTypeDecl::CreateDeserialized(Context, ID);
+    break;
+  case DECL_SUM_TYPE_VARIANT:
+    D = SumTypeVariantDecl::CreateDeserialized(Context, ID);
     break;
   case DECL_RECORD:
     D = RecordDecl::CreateDeserialized(Context, ID);

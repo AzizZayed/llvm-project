@@ -71,6 +71,8 @@ class NamespaceDecl;
 class ParmVarDecl;
 class RecordDecl;
 class Stmt;
+class SumTypeDecl;
+class SumTypeVariantDecl;
 class StringLiteral;
 class TagDecl;
 class TemplateArgumentList;
@@ -3942,6 +3944,7 @@ public:
   bool isClass() const { return getTagKind() == TagTypeKind::Class; }
   bool isUnion() const { return getTagKind() == TagTypeKind::Union; }
   bool isEnum() const { return getTagKind() == TagTypeKind::Enum; }
+  bool isSumType() const { return getTagKind() == TagTypeKind::SumType; }
 
   bool isStructureOrClass() const {
     return isStruct() || isClass() || isInterface();
@@ -4310,6 +4313,76 @@ public:
 
   static bool classof(const Decl *D) { return classofKind(D->getKind()); }
   static bool classofKind(Kind K) { return K == Enum; }
+};
+
+/// Represents a sum type declaration. For example:
+///   sumtype IntOption { Some { int value; }, None, };
+class SumTypeDecl : public TagDecl {
+  void anchor() override;
+
+  SumTypeDecl(ASTContext &C, DeclContext *DC, SourceLocation StartLoc,
+              SourceLocation IdLoc, IdentifierInfo *Id, SumTypeDecl *PrevDecl)
+      : TagDecl(SumType, TagTypeKind::SumType, C, DC, IdLoc, Id, PrevDecl,
+                StartLoc) {}
+
+public:
+  static SumTypeDecl *Create(ASTContext &C, DeclContext *DC,
+                             SourceLocation StartLoc, SourceLocation IdLoc,
+                             IdentifierInfo *Id,
+                             SumTypeDecl *PrevDecl = nullptr);
+  static SumTypeDecl *CreateDeserialized(ASTContext &C, GlobalDeclID ID);
+
+  using variant_iterator = specific_decl_iterator<SumTypeVariantDecl>;
+  using variant_range = llvm::iterator_range<variant_iterator>;
+  variant_range variants() const {
+    return variant_range(variant_iterator(decls_begin()),
+                         variant_iterator(decls_end()));
+  }
+
+  unsigned getNumVariants() const {
+    return std::distance(variants().begin(), variants().end());
+  }
+
+  /// Note that the definition of this sum type is now complete.
+  void completeDefinition() { TagDecl::completeDefinition(); }
+
+  static bool classof(const Decl *D) { return classofKind(D->getKind()); }
+  static bool classofKind(Kind K) { return K == SumType; }
+};
+
+/// Represents a single variant within a sum type declaration.
+/// For example, 'Some { int value; }' or 'None' in:
+///   sumtype IntOption { Some { int value; }, None, };
+class SumTypeVariantDecl : public NamedDecl, public DeclContext {
+  void anchor() override;
+
+  SumTypeVariantDecl(DeclContext *DC, SourceLocation IdLoc, IdentifierInfo *Id)
+      : NamedDecl(SumTypeVariant, DC, IdLoc, Id),
+        DeclContext(SumTypeVariant) {}
+
+public:
+  static SumTypeVariantDecl *Create(ASTContext &C, DeclContext *DC,
+                                    SourceLocation IdLoc, IdentifierInfo *Id);
+  static SumTypeVariantDecl *CreateDeserialized(ASTContext &C, GlobalDeclID ID);
+
+  using field_iterator = specific_decl_iterator<FieldDecl>;
+  using field_range = llvm::iterator_range<field_iterator>;
+  field_range fields() const {
+    return field_range(field_iterator(decls_begin()),
+                       field_iterator(decls_end()));
+  }
+
+  bool hasFields() const { return field_iterator(decls_begin()) != field_iterator(decls_end()); }
+
+  static bool classof(const Decl *D) { return classofKind(D->getKind()); }
+  static bool classofKind(Kind K) { return K == SumTypeVariant; }
+
+  static DeclContext *castToDeclContext(const SumTypeVariantDecl *D) {
+    return static_cast<DeclContext *>(const_cast<SumTypeVariantDecl *>(D));
+  }
+  static SumTypeVariantDecl *castFromDeclContext(const DeclContext *DC) {
+    return static_cast<SumTypeVariantDecl *>(const_cast<DeclContext *>(DC));
+  }
 };
 
 /// Enum that represents the different ways arguments are passed to and

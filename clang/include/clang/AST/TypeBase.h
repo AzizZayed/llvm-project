@@ -5969,6 +5969,9 @@ enum class ElaboratedTypeKeyword {
   /// The "enum" keyword introduces the elaborated-type-specifier.
   Enum,
 
+  /// The "sumtype" keyword introduces the elaborated-type-specifier.
+  SumType,
+
   /// The "typename" keyword precedes the qualified type name, e.g.,
   /// \c typename T::type.
   Typename,
@@ -5992,7 +5995,10 @@ enum class TagTypeKind {
   Class,
 
   /// The "enum" keyword.
-  Enum
+  Enum,
+
+  /// The "sumtype" keyword.
+  SumType
 };
 
 /// Provides a few static helpers for converting and printing
