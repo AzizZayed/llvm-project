@@ -5095,9 +5095,9 @@ StmtResult Sema::ActOnMatchStmt(SourceLocation MatchLoc, Expr *Scrutinee,
       }
 
       if (Arm->Guard) {
-        // if (guard) { body }  — fall through if guard fails
+        // if (guard) { body; break; }  — fall through if guard fails
         CompoundStmt *ThenCS = CompoundStmt::Create(
-            Context, {Arm->Body}, FPOptionsOverride(), MatchLoc, MatchLoc);
+            Context, {Arm->Body, new (Context) BreakStmt(MatchLoc)}, FPOptionsOverride(), MatchLoc, MatchLoc);
         IfStmt *IS =
             IfStmt::Create(Context, MatchLoc, IfStatementKind::Ordinary,
                            /*Init=*/nullptr, /*Var=*/nullptr, Arm->Guard,
@@ -5105,6 +5105,7 @@ StmtResult Sema::ActOnMatchStmt(SourceLocation MatchLoc, Expr *Scrutinee,
         ArmStmts.push_back(IS);
       } else {
         ArmStmts.push_back(Arm->Body);
+        ArmStmts.push_back(new (Context) BreakStmt(MatchLoc));
       }
 
       CompoundStmt *ArmCS = CompoundStmt::Create(Context, ArmStmts,
@@ -5130,6 +5131,7 @@ StmtResult Sema::ActOnMatchStmt(SourceLocation MatchLoc, Expr *Scrutinee,
   CompoundStmt *SwitchBodyCS = CompoundStmt::Create(
       Context, SwitchBody, FPOptionsOverride(), MatchLoc, MatchLoc);
   SS->setBody(SwitchBodyCS, MatchLoc);
+  SS->setAllEnumCasesCovered();
 
   return SS;
 }

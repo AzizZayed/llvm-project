@@ -19261,9 +19261,11 @@ void Sema::ActOnSumTypeFinish(Scope *S, SumTypeDecl *SumType,
   // Create enum constants; their type is the enum type itself (standard C++).
   QualType EnumTy = TagTy(TagEnum);
   unsigned EnumIdx = 0;
+  unsigned NumPositiveBits = 0;
   for (SumTypeVariantDecl *Variant : Variants) {
     llvm::APSInt Val(32, /*isUnsigned=*/false);
     Val = EnumIdx++;
+    NumPositiveBits = std::max(NumPositiveBits, Val.getActiveBits());
     EnumConstantDecl *ECD = EnumConstantDecl::Create(
         Context, TagEnum, Loc, Variant->getIdentifier(), EnumTy,
         /*Expr=*/nullptr, Val);
@@ -19271,7 +19273,7 @@ void Sema::ActOnSumTypeFinish(Scope *S, SumTypeDecl *SumType,
     TagEnum->addDecl(ECD);
   }
   TagEnum->completeDefinition(Context.IntTy, Context.IntTy,
-                              /*NumPositiveBits=*/32, /*NumNegativeBits=*/0);
+                              NumPositiveBits, /*NumNegativeBits=*/0);
   ParentDC->addDecl(TagEnum);
   // Push each enumerator into the parent scope for unscoped visibility.
   for (EnumConstantDecl *ECD : TagEnum->enumerators())
