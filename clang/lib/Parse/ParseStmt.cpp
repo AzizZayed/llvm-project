@@ -316,6 +316,9 @@ Retry:
   case tok::kw__Defer: // C defer TS: defer-statement
     return ParseDeferStatement(TrailingElseLoc);
 
+  case tok::kw_match: // AbstractC++: match-statement
+    return ParseMatchStatement(TrailingElseLoc);
+
   case tok::kw_asm: {
     for (const ParsedAttr &AL : CXX11Attrs)
       // Could be relaxed if asm-related regular keyword attributes are
@@ -2401,6 +2404,122 @@ StmtResult Parser::ParseDeferStatement(SourceLocation *TrailingElseLoc) {
 
   OnError.release();
   return Actions.ActOnEndOfDeferStmt(Res.get(), getCurScope());
+}
+
+/// ParseMatchStatement
+///   match-statement:
+///     'match' '(' expression ')' '{' match-arm* '}'
+///   match-arm:
+///     identifier [ '{' identifier-list '}' ] [ 'if' expression ] '=>' statement
+StmtResult Parser::ParseMatchStatement(SourceLocation *TrailingElseLoc) {
+  assert(Tok.is(tok::kw_match));
+  SourceLocation MatchLoc = ConsumeToken();
+
+  // Parse (scrutinee)
+  if (Tok.isNot(tok::l_paren)) {
+    Diag(Tok, diag::err_match_expected_lparen);
+    return StmtError();
+  }
+  BalancedDelimiterTracker Parens(*this, tok::l_paren);
+  Parens.consumeOpen();
+  ExprResult Scrutinee = ParseExpression();
+  if (Scrutinee.isInvalid())
+    return StmtError();
+  Parens.consumeClose();
+
+  // Parse { arms }
+  if (Tok.isNot(tok::l_brace)) {
+    Diag(Tok, diag::err_match_expected_lbrace);
+    return StmtError();
+  }
+  BalancedDelimiterTracker Braces(*this, tok::l_brace);
+  Braces.consumeOpen();
+
+  SmallVector<Sema::MatchArmInfo, 4> Arms;
+
+  while (!Tok.is(tok::r_brace) && !Tok.is(tok::eof)) {
+    // Parse variant name
+    if (!Tok.is(tok::identifier)) {
+      Diag(Tok, diag::err_match_expected_variant);
+      SkipUntil(tok::r_brace, StopBeforeMatch);
+      return StmtError();
+    }
+    IdentifierInfo *VariantName = Tok.getIdentifierInfo();
+    SourceLocation VariantLoc = ConsumeToken();
+
+    // Parse optional bindings: { name, name, ... }
+    SmallVector<IdentifierInfo *, 4> BindingNames;
+    SourceLocation BindingLoc = VariantLoc;
+    if (Tok.is(tok::l_brace)) {
+      BindingLoc = Tok.getLocation();
+      ConsumeBrace();
+      while (!Tok.is(tok::r_brace) && !Tok.is(tok::eof)) {
+        if (!Tok.is(tok::identifier)) {
+          Diag(Tok, diag::err_expected) << tok::identifier;
+          return StmtError();
+        }
+        BindingNames.push_back(Tok.getIdentifierInfo());
+        ConsumeToken();
+        if (Tok.is(tok::comma))
+          ConsumeToken();
+      }
+      ConsumeBrace();
+    }
+
+    // Enter arm scope, create binding VarDecls
+    ParseScope ArmScope(this, Scope::DeclScope);
+    SmallVector<VarDecl *, 4> Bindings;
+    if (!Actions.ActOnMatchArmStart(getCurScope(), Scrutinee.get(), VariantName,
+                                    VariantLoc, BindingNames, BindingLoc,
+                                    Bindings)) {
+      ArmScope.Exit();
+      // Skip to next arm or end of match body.
+      SkipUntil(tok::r_brace, StopBeforeMatch);
+      Braces.consumeClose();
+      return StmtError();
+    }
+
+    // Parse optional guard: if expr
+    Expr *Guard = nullptr;
+    if (Tok.is(tok::kw_if)) {
+      ConsumeToken();
+      ExprResult GE = ParseExpression();
+      if (GE.isInvalid()) {
+        ArmScope.Exit();
+        return StmtError();
+      }
+      Guard = GE.get();
+    }
+
+    // Parse =>
+    if (!Tok.is(tok::matcharrow)) {
+      Diag(Tok, diag::err_match_expected_arrow);
+      ArmScope.Exit();
+      return StmtError();
+    }
+    ConsumeToken();
+
+    // Parse arm body (single statement)
+    StmtResult Body = ParseStatement(TrailingElseLoc);
+    if (Body.isInvalid()) {
+      ArmScope.Exit();
+      return StmtError();
+    }
+
+    ArmScope.Exit();
+
+    Sema::MatchArmInfo Arm;
+    Arm.VariantName = VariantName;
+    Arm.VariantLoc = VariantLoc;
+    Arm.Bindings = std::move(Bindings);
+    Arm.Guard = Guard;
+    Arm.Body = Body.get();
+    Arms.push_back(std::move(Arm));
+  }
+
+  Braces.consumeClose();
+
+  return Actions.ActOnMatchStmt(MatchLoc, Scrutinee.get(), Arms);
 }
 
 StmtResult Parser::ParsePragmaLoopHint(StmtVector &Stmts,

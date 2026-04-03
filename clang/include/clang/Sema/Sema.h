@@ -4466,6 +4466,31 @@ public:
   void ActOnSumTypeFinish(Scope *S, SumTypeDecl *SumType,
                           SourceRange BraceRange);
 
+  /// Maps the desugared wrapper struct back to its SumTypeDecl.
+  /// Populated in ActOnSumTypeFinish.
+  llvm::DenseMap<RecordDecl *, SumTypeDecl *> SumTypeWrapperMap;
+
+  /// Holds parsed data for a single match arm, used in ActOnMatchStmt.
+  struct MatchArmInfo {
+    IdentifierInfo *VariantName = nullptr;
+    SourceLocation VariantLoc;
+    SmallVector<VarDecl *, 4> Bindings; // VarDecls with initializers
+    Expr *Guard = nullptr;              // optional guard expression
+    Stmt *Body = nullptr;
+  };
+
+  /// ActOnMatchArmStart - Validate arm bindings and create VarDecls in scope.
+  /// Returns false on error.
+  bool ActOnMatchArmStart(Scope *S, Expr *Scrutinee,
+                          IdentifierInfo *VariantName, SourceLocation VariantLoc,
+                          ArrayRef<IdentifierInfo *> BindingNames,
+                          SourceLocation BindingLoc,
+                          SmallVectorImpl<VarDecl *> &OutBindings);
+
+  /// ActOnMatchStmt - Validate exhaustiveness and desugar to a SwitchStmt.
+  StmtResult ActOnMatchStmt(SourceLocation MatchLoc, Expr *Scrutinee,
+                            ArrayRef<MatchArmInfo> Arms);
+
   EnumConstantDecl *CheckEnumConstant(EnumDecl *Enum,
                                       EnumConstantDecl *LastEnumConst,
                                       SourceLocation IdLoc, IdentifierInfo *Id,

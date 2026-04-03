@@ -14184,4 +14184,15 @@ def err_cuda_device_kernel_launch_not_supported
 def err_cuda_device_kernel_launch_require_rdc
     : Error<"kernel launch from __device__ or __global__ function requires "
             "relocatable device code (i.e. requires -fgpu-rdc)">;
+
+// AbstractC++ match statement
+def err_match_not_sumtype : Error<
+  "match scrutinee type %0 is not a sumtype">;
+def err_match_unknown_variant : Error<
+  "unknown variant %0 in sumtype %1">;
+def err_match_wrong_binding_count : Error<
+  "variant %0 has %1 field(s) but %2 binding(s) were provided">;
+def err_match_not_exhaustive : Error<
+  "match is not exhaustive; missing variant %0">;
+
 } // end of sema component.

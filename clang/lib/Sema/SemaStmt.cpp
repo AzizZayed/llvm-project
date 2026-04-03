@@ -4861,3 +4861,275 @@ StmtResult Sema::ActOnCapturedRegionEnd(Stmt *S) {
 
   return Res;
 }
+
+//===----------------------------------------------------------------------===//
+// AbstractC++ Match Statement
+//===----------------------------------------------------------------------===//
+
+/// Build a non-arrow member access expression: Base.Field
+static MemberExpr *makeMemberAccess(ASTContext &Context, Expr *Base,
+                                    FieldDecl *FD, SourceLocation Loc) {
+  return MemberExpr::Create(
+      Context, Base, /*IsArrow=*/false, Loc, NestedNameSpecifierLoc(),
+      SourceLocation(), FD, DeclAccessPair::make(FD, FD->getAccess()),
+      DeclarationNameInfo(FD->getDeclName(), Loc), /*TemplateArgs=*/nullptr,
+      FD->getType(), VK_LValue, OK_Ordinary, NOUR_None);
+}
+
+/// Build a DeclRefExpr for a scrutinee that may be a VarDecl or any Expr.
+/// Returns a fresh DeclRefExpr if the scrutinee is a DeclRefExpr (to avoid
+/// sharing the same node as base for multiple MemberExprs), otherwise returns
+/// the original expression.
+static Expr *makeScrutineeRef(ASTContext &Context, Expr *Scrutinee,
+                              SourceLocation Loc) {
+  if (auto *DRE = dyn_cast<DeclRefExpr>(Scrutinee))
+    return DeclRefExpr::Create(
+        Context, NestedNameSpecifierLoc(), SourceLocation(), DRE->getDecl(),
+        false, Loc, DRE->getType(), DRE->getValueKind());
+  return Scrutinee;
+}
+
+bool Sema::ActOnMatchArmStart(Scope *S, Expr *Scrutinee,
+                              IdentifierInfo *VariantName,
+                              SourceLocation VariantLoc,
+                              ArrayRef<IdentifierInfo *> BindingNames,
+                              SourceLocation BindingLoc,
+                              SmallVectorImpl<VarDecl *> &OutBindings) {
+  // Resolve scrutinee type to a sumtype wrapper struct.
+  QualType ScrutTy = Scrutinee->getType().getUnqualifiedType();
+  const RecordType *RT = ScrutTy->getAs<RecordType>();
+  if (!RT) {
+    Diag(Scrutinee->getExprLoc(), diag::err_match_not_sumtype) << ScrutTy;
+    return false;
+  }
+  RecordDecl *RD = RT->getDecl();
+  auto It = SumTypeWrapperMap.find(RD);
+  if (It == SumTypeWrapperMap.end()) {
+    Diag(Scrutinee->getExprLoc(), diag::err_match_not_sumtype) << ScrutTy;
+    return false;
+  }
+  SumTypeDecl *STD = It->second;
+
+  // Find the variant by name.
+  SmallVector<SumTypeVariantDecl *, 4> Variants(STD->variants().begin(),
+                                                STD->variants().end());
+  int VariantIdx = -1;
+  for (int I = 0, E = (int)Variants.size(); I < E; ++I) {
+    if (Variants[I]->getIdentifier() == VariantName) {
+      VariantIdx = I;
+      break;
+    }
+  }
+  if (VariantIdx < 0) {
+    Diag(VariantLoc, diag::err_match_unknown_variant)
+        << VariantName << STD->getIdentifier();
+    return false;
+  }
+
+  RecordDecl *VariantStruct = STD->getVariantStructs()[VariantIdx];
+
+  // Collect fields from the variant struct.
+  SmallVector<FieldDecl *, 4> Fields;
+  for (auto *FD : VariantStruct->fields())
+    Fields.push_back(FD);
+
+  if (BindingNames.size() != Fields.size()) {
+    Diag(BindingLoc, diag::err_match_wrong_binding_count)
+        << VariantName << (unsigned)Fields.size()
+        << (unsigned)BindingNames.size();
+    return false;
+  }
+
+  // Find 'data' field and the union field for this variant in WrapperStruct.
+  RecordDecl *WrapperRD = STD->getWrapperStruct();
+  FieldDecl *DataField = nullptr;
+  for (auto *FD : WrapperRD->fields()) {
+    if (FD->getName() == "data") {
+      DataField = FD;
+      break;
+    }
+  }
+  assert(DataField && "WrapperStruct missing 'data' field");
+
+  RecordDecl *DataUnion = STD->getDataUnion();
+  FieldDecl *UnionVariantField = nullptr;
+  for (auto *FD : DataUnion->fields()) {
+    if (FD->getIdentifier() == VariantName) {
+      UnionVariantField = FD;
+      break;
+    }
+  }
+  assert(UnionVariantField && "DataUnion missing field for variant");
+
+  // Create a VarDecl for each binding, initialized to scrutinee.data.V.field_i
+  for (unsigned I = 0, E = Fields.size(); I < E; ++I) {
+    FieldDecl *Field = Fields[I];
+    IdentifierInfo *BindingId = BindingNames[I];
+
+    // Build fresh scrutinee reference for each binding.
+    Expr *ScrutRef = makeScrutineeRef(Context, Scrutinee, VariantLoc);
+    Expr *DataExpr = makeMemberAccess(Context, ScrutRef, DataField, VariantLoc);
+    Expr *VariantExpr =
+        makeMemberAccess(Context, DataExpr, UnionVariantField, VariantLoc);
+    Expr *FieldExpr =
+        makeMemberAccess(Context, VariantExpr, Field, VariantLoc);
+
+    QualType FieldTy = Field->getType();
+    TypeSourceInfo *TInfo = Context.getTrivialTypeSourceInfo(FieldTy, VariantLoc);
+    VarDecl *VD = VarDecl::Create(Context, CurContext, VariantLoc, VariantLoc,
+                                  BindingId, FieldTy, TInfo, SC_None);
+    VD->setInit(FieldExpr);
+    VD->setInitStyle(VarDecl::CInit);
+
+    PushOnScopeChains(VD, S, /*AddToContext=*/true);
+    OutBindings.push_back(VD);
+  }
+
+  return true;
+}
+
+StmtResult Sema::ActOnMatchStmt(SourceLocation MatchLoc, Expr *Scrutinee,
+                                ArrayRef<MatchArmInfo> Arms) {
+  // Resolve scrutinee type (already validated per-arm, but check once more).
+  QualType ScrutTy = Scrutinee->getType().getUnqualifiedType();
+  const RecordType *RT = ScrutTy->getAs<RecordType>();
+  if (!RT) {
+    Diag(Scrutinee->getExprLoc(), diag::err_match_not_sumtype) << ScrutTy;
+    return StmtError();
+  }
+  SumTypeDecl *STD = SumTypeWrapperMap.lookup(RT->getDecl());
+  if (!STD) {
+    Diag(Scrutinee->getExprLoc(), diag::err_match_not_sumtype) << ScrutTy;
+    return StmtError();
+  }
+
+  // Collect all variants.
+  SmallVector<SumTypeVariantDecl *, 4> Variants(STD->variants().begin(),
+                                                STD->variants().end());
+
+  // Check exhaustiveness: every variant must appear as an unguarded arm.
+  llvm::SmallSet<IdentifierInfo *, 8> Covered;
+  for (auto &Arm : Arms)
+    if (!Arm.Guard)
+      Covered.insert(Arm.VariantName);
+
+  bool HasExhaustError = false;
+  for (auto *V : Variants) {
+    if (!Covered.count(V->getIdentifier())) {
+      Diag(MatchLoc, diag::err_match_not_exhaustive) << V->getIdentifier();
+      HasExhaustError = true;
+    }
+  }
+  if (HasExhaustError)
+    return StmtError();
+
+  // --- Build the desugared switch statement ---
+
+  // Find 'tag' and 'data' fields in the wrapper struct.
+  RecordDecl *WrapperRD = STD->getWrapperStruct();
+  FieldDecl *TagField = nullptr;
+  for (auto *FD : WrapperRD->fields()) {
+    if (FD->getName() == "tag") {
+      TagField = FD;
+      break;
+    }
+  }
+  assert(TagField && "WrapperStruct missing 'tag' field");
+
+  // Build scrutinee.tag for the switch condition.
+  Expr *TagExpr =
+      makeMemberAccess(Context, makeScrutineeRef(Context, Scrutinee, MatchLoc),
+                       TagField, MatchLoc);
+
+  SwitchStmt *SS = SwitchStmt::Create(Context, /*Init=*/nullptr,
+                                      /*Var=*/nullptr, TagExpr, MatchLoc,
+                                      MatchLoc);
+
+  // Group arms by variant name (preserving order of first appearance).
+  // Use an ordered structure: variant name → list of arms.
+  SmallVector<IdentifierInfo *, 4> VariantOrder;
+  llvm::DenseMap<IdentifierInfo *, SmallVector<const MatchArmInfo *, 2>>
+      VariantArms;
+  for (auto &Arm : Arms) {
+    if (VariantArms.find(Arm.VariantName) == VariantArms.end())
+      VariantOrder.push_back(Arm.VariantName);
+    VariantArms[Arm.VariantName].push_back(&Arm);
+  }
+
+  // Build the enum constant map: variant name → EnumConstantDecl.
+  llvm::DenseMap<IdentifierInfo *, EnumConstantDecl *> EnumConstMap;
+  for (auto *ECD : STD->getTagEnum()->enumerators())
+    EnumConstMap[ECD->getIdentifier()] = ECD;
+
+  // Build the variant struct map: variant name → (index, RecordDecl*)
+  llvm::DenseMap<IdentifierInfo *, unsigned> VariantIdxMap;
+  for (unsigned I = 0, E = Variants.size(); I < E; ++I)
+    VariantIdxMap[Variants[I]->getIdentifier()] = I;
+
+  // Build case statements for each variant group.
+  SmallVector<Stmt *, 8> SwitchBody;
+
+  for (IdentifierInfo *VName : VariantOrder) {
+    auto &ArmList = VariantArms[VName];
+    EnumConstantDecl *ECD = EnumConstMap[VName];
+    assert(ECD && "no enum constant for variant");
+
+    // Build case label expression: DeclRefExpr to enum constant.
+    DeclRefExpr *CaseDRE =
+        DeclRefExpr::Create(Context, NestedNameSpecifierLoc(), SourceLocation(),
+                            ECD, false, MatchLoc, ECD->getType(), VK_PRValue);
+
+    // Build the case body: a sequence of arm compound stmts.
+    SmallVector<Stmt *, 4> CaseBodyStmts;
+
+    for (const MatchArmInfo *Arm : ArmList) {
+      // Build inner compound stmt for this arm:
+      //   { <binding DeclStmts>; [if (guard) {body}] [else body] }
+      SmallVector<Stmt *, 4> ArmStmts;
+
+      // DeclStmt for each binding VarDecl.
+      for (VarDecl *VD : Arm->Bindings) {
+        DeclStmt *DS = new (Context)
+            DeclStmt(DeclGroupRef(VD), VD->getBeginLoc(), VD->getEndLoc());
+        ArmStmts.push_back(DS);
+      }
+
+      if (Arm->Guard) {
+        // if (guard) { body }  — fall through if guard fails
+        CompoundStmt *ThenCS = CompoundStmt::Create(
+            Context, {Arm->Body}, FPOptionsOverride(), MatchLoc, MatchLoc);
+        IfStmt *IS =
+            IfStmt::Create(Context, MatchLoc, IfStatementKind::Ordinary,
+                           /*Init=*/nullptr, /*Var=*/nullptr, Arm->Guard,
+                           MatchLoc, MatchLoc, ThenCS);
+        ArmStmts.push_back(IS);
+      } else {
+        ArmStmts.push_back(Arm->Body);
+      }
+
+      CompoundStmt *ArmCS = CompoundStmt::Create(Context, ArmStmts,
+                                                 FPOptionsOverride(), MatchLoc,
+                                                 MatchLoc);
+      CaseBodyStmts.push_back(ArmCS);
+    }
+
+    // Add a trailing break after all arm compounds.
+    CaseBodyStmts.push_back(new (Context) BreakStmt(MatchLoc));
+
+    CompoundStmt *CaseBody = CompoundStmt::Create(
+        Context, CaseBodyStmts, FPOptionsOverride(), MatchLoc, MatchLoc);
+
+    CaseStmt *CS =
+        CaseStmt::Create(Context, CaseDRE, /*RHSVal=*/nullptr, MatchLoc,
+                         /*EllipsisLoc=*/SourceLocation(), MatchLoc);
+    CS->setSubStmt(CaseBody);
+    SS->addSwitchCase(CS);
+    SwitchBody.push_back(CS);
+  }
+
+  CompoundStmt *SwitchBodyCS = CompoundStmt::Create(
+      Context, SwitchBody, FPOptionsOverride(), MatchLoc, MatchLoc);
+  SS->setBody(SwitchBodyCS, MatchLoc);
+
+  return SS;
+}

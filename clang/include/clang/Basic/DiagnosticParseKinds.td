@@ -353,6 +353,12 @@ def err_asm_operand_wide_string_literal : Error<
 def err_defer_ts_labeled_stmt : Error<
   "substatement of defer must not be a label">;
 
+// AbstractC++ match statement
+def err_match_expected_lparen : Error<"expected '(' after 'match'">;
+def err_match_expected_lbrace : Error<"expected '{' to start match body">;
+def err_match_expected_variant : Error<"expected variant name in match arm">;
+def err_match_expected_arrow : Error<"expected '=>' after match arm pattern">;
+
 def err_asm_expected_string : Error<
   "expected string literal %select{or parenthesized constant expression |}0in 'asm'">;
 def err_expected_selector_for_method : Error<

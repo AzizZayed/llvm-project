@@ -4417,6 +4417,10 @@ LexStart:
 
       Kind = tok::equalequal;
       CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
+    } else if (Char == '>' && LangOpts.AbstractCpp) {
+      // AbstractC++: '=>' is the match-arm arrow.
+      Kind = tok::matcharrow;
+      CurPtr = ConsumeChar(CurPtr, SizeTmp, Result);
     } else {
       Kind = tok::equal;
     }

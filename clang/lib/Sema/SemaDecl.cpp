@@ -19326,6 +19326,9 @@ void Sema::ActOnSumTypeFinish(Scope *S, SumTypeDecl *SumType,
   // 5. Store back-references in the SumTypeDecl.
   // ----------------------------------------------------------------
   SumType->setDesugaredDecls(TagEnum, VariantStructs, DataUnion, WrapperStruct);
+
+  // Register wrapper struct → sumtype mapping for match desugaring.
+  SumTypeWrapperMap[WrapperStruct] = SumType;
 }
 
 // Note that FieldName may be null for anonymous bitfields.
