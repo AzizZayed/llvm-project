@@ -5092,6 +5092,15 @@ EnumDecl *EnumDecl::CreateDeserialized(ASTContext &C, GlobalDeclID ID) {
 
 void SumTypeDecl::anchor() {}
 
+void SumTypeDecl::setDesugaredDecls(EnumDecl *E,
+                                    llvm::ArrayRef<RecordDecl *> VS,
+                                    RecordDecl *U, RecordDecl *W) {
+  TagEnum = E;
+  VariantStructs.assign(VS.begin(), VS.end());
+  DataUnion = U;
+  WrapperStruct = W;
+}
+
 SumTypeDecl *SumTypeDecl::Create(ASTContext &C, DeclContext *DC,
                                  SourceLocation StartLoc, SourceLocation IdLoc,
                                  IdentifierInfo *Id, SumTypeDecl *PrevDecl) {

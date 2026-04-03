@@ -19207,8 +19207,125 @@ void Sema::ActOnSumTypeFinish(Scope *S, SumTypeDecl *SumType,
                               SourceRange BraceRange) {
   ActOnTagFinishDefinition(S, SumType, BraceRange);
 
-  if (!SumType->isInvalidDecl())
-    Consumer.HandleTagDeclDefinition(SumType);
+  if (SumType->isInvalidDecl())
+    return;
+
+  // Desugar the sumtype into: enum <Name>Tag, struct <Variant>Data...,
+  // union <Name>Data, struct <Name>.
+  // All synthesized decls are injected into the parent DeclContext and scope.
+
+  SourceLocation Loc = SumType->getLocation();
+  DeclContext *ParentDC = SumType->getDeclContext();
+  Scope *ParentScope = S->getParent();
+  std::string Name = SumType->getNameAsString();
+
+  // Collect variant info upfront.
+  SmallVector<SumTypeVariantDecl *, 4> Variants(SumType->variants().begin(),
+                                                SumType->variants().end());
+
+  // Helper to create a CXXRecordDecl (needed for proper C++ semantics).
+  // Not marked implicit so that -ast-print / DeclPrinter emits them as C++.
+  auto MakeCXXRecord = [&](TagTypeKind TK, StringRef RecName) {
+    IdentifierInfo &Id = Context.Idents.get(RecName);
+    CXXRecordDecl *RD = CXXRecordDecl::Create(Context, TK, ParentDC, Loc, Loc,
+                                              &Id, /*PrevDecl=*/nullptr);
+    RD->setAccess(AS_none);
+    RD->startDefinition();
+    return RD;
+  };
+  auto AddField = [&](RecordDecl *RD, IdentifierInfo *FieldId, QualType FTy) {
+    TypeSourceInfo *TInfo = Context.getTrivialTypeSourceInfo(FTy, Loc);
+    FieldDecl *FD = FieldDecl::Create(Context, RD, Loc, Loc, FieldId, FTy,
+                                      TInfo, nullptr, false, ICIS_NoInit);
+    FD->setAccess(AS_public);
+    RD->addDecl(FD);
+    return FD;
+  };
+  auto TagTy = [&](TagDecl *TD) {
+    return Context.getTagType(ElaboratedTypeKeyword::None, NestedNameSpecifier(),
+                              TD, false);
+  };
+
+  // ----------------------------------------------------------------
+  // 1. Create the tag enum:  enum <Name>Tag { V0, V1, ... };
+  // ----------------------------------------------------------------
+  IdentifierInfo &TagEnumId = Context.Idents.get(Name + "Tag");
+  EnumDecl *TagEnum = EnumDecl::Create(Context, ParentDC, Loc, Loc, &TagEnumId,
+                                       /*PrevDecl=*/nullptr,
+                                       /*IsScoped=*/false,
+                                       /*IsScopedUsingClassTag=*/false,
+                                       /*IsFixed=*/false);
+  TagEnum->setAccess(AS_none);
+  TagEnum->startDefinition();
+
+  // Create enum constants; their type is the enum type itself (standard C++).
+  QualType EnumTy = TagTy(TagEnum);
+  unsigned EnumIdx = 0;
+  for (SumTypeVariantDecl *Variant : Variants) {
+    llvm::APSInt Val(32, /*isUnsigned=*/false);
+    Val = EnumIdx++;
+    EnumConstantDecl *ECD = EnumConstantDecl::Create(
+        Context, TagEnum, Loc, Variant->getIdentifier(), EnumTy,
+        /*Expr=*/nullptr, Val);
+    ECD->setAccess(AS_public);
+    TagEnum->addDecl(ECD);
+  }
+  TagEnum->completeDefinition(Context.IntTy, Context.IntTy,
+                              /*NumPositiveBits=*/32, /*NumNegativeBits=*/0);
+  ParentDC->addDecl(TagEnum);
+  // Push each enumerator into the parent scope for unscoped visibility.
+  for (EnumConstantDecl *ECD : TagEnum->enumerators())
+    PushOnScopeChains(ECD, ParentScope, /*AddToContext=*/false);
+  Consumer.HandleTagDeclDefinition(TagEnum);
+
+  // ----------------------------------------------------------------
+  // 2. Create variant structs:  struct <Variant>Data { fields... };
+  // ----------------------------------------------------------------
+  SmallVector<RecordDecl *, 4> VariantStructs;
+  for (SumTypeVariantDecl *Variant : Variants) {
+    CXXRecordDecl *VStruct =
+        MakeCXXRecord(TagTypeKind::Struct, Variant->getNameAsString() + "Data");
+    for (FieldDecl *OrigField : Variant->fields())
+      AddField(VStruct, OrigField->getIdentifier(), OrigField->getType());
+    VStruct->completeDefinition();
+    ParentDC->addDecl(VStruct);
+    Consumer.HandleTagDeclDefinition(VStruct);
+    VariantStructs.push_back(VStruct);
+  }
+
+  // ----------------------------------------------------------------
+  // 3. Create the data union:  union <Name>Data { V0Data v0; V1Data v1; };
+  // ----------------------------------------------------------------
+  CXXRecordDecl *DataUnion =
+      MakeCXXRecord(TagTypeKind::Union, Name + "Data");
+  for (unsigned I = 0; I < Variants.size(); ++I) {
+    // Use the variant name directly as the union field name to avoid
+    // conflicts with C++ keywords (e.g., Int -> int is a keyword).
+    AddField(DataUnion, Variants[I]->getIdentifier(), TagTy(VariantStructs[I]));
+  }
+  DataUnion->completeDefinition();
+  ParentDC->addDecl(DataUnion);
+  Consumer.HandleTagDeclDefinition(DataUnion);
+
+  // ----------------------------------------------------------------
+  // 4. Create the wrapper struct:  struct <Name> { <Name>Tag tag; <Name>Data data; };
+  // ----------------------------------------------------------------
+  CXXRecordDecl *WrapperStruct = MakeCXXRecord(TagTypeKind::Struct, Name);
+  AddField(WrapperStruct, &Context.Idents.get("tag"), TagTy(TagEnum));
+  AddField(WrapperStruct, &Context.Idents.get("data"), TagTy(DataUnion));
+  WrapperStruct->completeDefinition();
+  // Remove SumTypeDecl from DeclContext and scope so WrapperStruct becomes the
+  // sole declaration under the sumtype's name.
+  ParentDC->removeDecl(SumType);
+  IdResolver.RemoveDecl(SumType);
+  ParentDC->addDecl(WrapperStruct);
+  PushOnScopeChains(WrapperStruct, ParentScope, /*AddToContext=*/false);
+  Consumer.HandleTagDeclDefinition(WrapperStruct);
+
+  // ----------------------------------------------------------------
+  // 5. Store back-references in the SumTypeDecl.
+  // ----------------------------------------------------------------
+  SumType->setDesugaredDecls(TagEnum, VariantStructs, DataUnion, WrapperStruct);
 }
 
 // Note that FieldName may be null for anonymous bitfields.

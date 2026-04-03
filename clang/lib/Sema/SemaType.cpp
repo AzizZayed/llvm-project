@@ -1211,7 +1211,6 @@ static QualType ConvertDeclSpecToType(TypeProcessingState &state) {
   case DeclSpec::TST_enum:
   case DeclSpec::TST_union:
   case DeclSpec::TST_struct:
-  case DeclSpec::TST_sumtype:
   case DeclSpec::TST_interface: {
     TagDecl *D = dyn_cast_or_null<TagDecl>(DS.getRepAsDecl());
     if (!D) {
@@ -1234,6 +1233,26 @@ static QualType ConvertDeclSpecToType(TypeProcessingState &state) {
     // TypeQuals handled by caller.
     Result = Context.getTagType(Keyword, DS.getTypeSpecScope().getScopeRep(), D,
                                 DS.isTypeSpecOwned());
+    break;
+  }
+  case DeclSpec::TST_sumtype: {
+    // Sumtypes are desugared to a wrapper struct; redirect the type to it.
+    TagDecl *D = dyn_cast_or_null<TagDecl>(DS.getRepAsDecl());
+    if (!D) {
+      Result = Context.IntTy;
+      declarator.setInvalidType(true);
+      break;
+    }
+    S.DiagnoseUseOfDecl(D, DS.getTypeSpecTypeNameLoc());
+    if (auto *STD = dyn_cast<SumTypeDecl>(D); STD && STD->isDesugared()) {
+      Result =
+          Context.getTagType(ElaboratedTypeKeyword::Struct,
+                             DS.getTypeSpecScope().getScopeRep(),
+                             STD->getWrapperStruct(), DS.isTypeSpecOwned());
+    } else {
+      Result = Context.IntTy;
+      declarator.setInvalidType(true);
+    }
     break;
   }
   case DeclSpec::TST_typename: {

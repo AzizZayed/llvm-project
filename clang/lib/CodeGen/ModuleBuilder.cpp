@@ -241,6 +241,11 @@ namespace {
       if (Diags.hasUnrecoverableErrorOccurred())
         return;
 
+      // Sumtypes are desugared to wrapper structs; the original SumTypeDecl
+      // has no codegen representation.
+      if (isa<SumTypeDecl>(D))
+        return;
+
       // Don't allow re-entrant calls to CodeGen triggered by PCH
       // deserialization to emit deferred decls.
       HandlingTopLevelDeclRAII HandlingDecl(*this, /*EmitDeferred=*/false);

@@ -4320,6 +4320,11 @@ public:
 class SumTypeDecl : public TagDecl {
   void anchor() override;
 
+  EnumDecl *TagEnum = nullptr;
+  llvm::SmallVector<RecordDecl *, 4> VariantStructs;
+  RecordDecl *DataUnion = nullptr;
+  RecordDecl *WrapperStruct = nullptr;
+
   SumTypeDecl(ASTContext &C, DeclContext *DC, SourceLocation StartLoc,
               SourceLocation IdLoc, IdentifierInfo *Id, SumTypeDecl *PrevDecl)
       : TagDecl(SumType, TagTypeKind::SumType, C, DC, IdLoc, Id, PrevDecl,
@@ -4345,6 +4350,18 @@ public:
 
   /// Note that the definition of this sum type is now complete.
   void completeDefinition() { TagDecl::completeDefinition(); }
+
+  // Desugared declaration accessors.
+  bool isDesugared() const { return WrapperStruct != nullptr; }
+  EnumDecl *getTagEnum() const { return TagEnum; }
+  llvm::ArrayRef<RecordDecl *> getVariantStructs() const {
+    return VariantStructs;
+  }
+  RecordDecl *getDataUnion() const { return DataUnion; }
+  RecordDecl *getWrapperStruct() const { return WrapperStruct; }
+  void setDesugaredDecls(EnumDecl *E,
+                         llvm::ArrayRef<RecordDecl *> VS,
+                         RecordDecl *U, RecordDecl *W);
 
   static bool classof(const Decl *D) { return classofKind(D->getKind()); }
   static bool classofKind(Kind K) { return K == SumType; }
